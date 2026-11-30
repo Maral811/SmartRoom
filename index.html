@@ -1,0 +1,314 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartRoom Dashboard</title>
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f6f4fb;
+    color: #29253b;
+}
+
+header {
+    background: #fff;
+    padding: 22px 7%;
+    border-bottom: 1px solid #e9e4f1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.logo {
+    font-size: 24px;
+    font-weight: bold;
+    color: #7654bd;
+}
+
+.status {
+    background: #f0ebfa;
+    color: #7654bd;
+    padding: 9px 15px;
+    border-radius: 20px;
+    font-size: 13px;
+}
+
+main {
+    max-width: 1050px;
+    margin: 40px auto;
+    padding: 0 22px;
+}
+
+h1 { margin-bottom: 8px; }
+
+.subtitle {
+    color: #888299;
+    margin-bottom: 32px;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+}
+
+.card {
+    background: white;
+    padding: 28px;
+    border-radius: 17px;
+    box-shadow: 0 5px 25px #38275b0b;
+    margin-bottom: 20px;
+}
+
+.card h3 {
+    margin-top: 0;
+    font-size: 16px;
+    color: #756d85;
+}
+
+.value {
+    font-size: 45px;
+    font-weight: bold;
+    margin: 20px 0 8px;
+}
+
+.purple { color: #8060c7; }
+.pink { color: #d37ea7; }
+
+.small {
+    color: #91899e;
+    font-size: 13px;
+}
+
+button {
+    background: #8060c7;
+    color: white;
+    border: none;
+    border-radius: 9px;
+    padding: 13px 22px;
+    cursor: pointer;
+    font-size: 14px;
+    margin-right: 8px;
+}
+
+button:hover { background: #6948ae; }
+
+button.secondary {
+    background: #eee9f7;
+    color: #7654bd;
+}
+
+input {
+    padding: 12px;
+    width: 100px;
+    border: 1px solid #ddd5ec;
+    border-radius: 8px;
+    margin-right: 8px;
+}
+
+.log {
+    background: #faf9fd;
+    padding: 12px;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 13px;
+    margin-top: 10px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+.log-item {
+    padding: 7px;
+    border-bottom: 1px solid #eee9f6;
+}
+
+.alert {
+    color: #be4268;
+    font-weight: bold;
+}
+
+@media(max-width: 650px) {
+    .grid { grid-template-columns: 1fr; }
+    .value { font-size: 36px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <div class="logo">⌂ SmartRoom</div>
+    <div class="status" id="status">Connecting...</div>
+</header>
+
+<main>
+    <h1>Room Overview</h1>
+    <p class="subtitle">
+        Real-time smart room monitoring using TCP and UDP
+    </p>
+
+    <div class="grid">
+
+        <div class="card">
+            <h3>🌡 Temperature</h3>
+            <div class="value purple" id="temperature">--°C</div>
+            <div class="small">Live UDP sensor reading</div>
+        </div>
+
+        <div class="card">
+            <h3>💧 Humidity</h3>
+            <div class="value pink" id="humidity">--%</div>
+            <div class="small">Live UDP sensor reading</div>
+        </div>
+
+    </div>
+
+    <div class="grid">
+
+        <div class="card">
+            <h3>Fan Control</h3>
+            <p>Current status: <b id="fan">--</b></p>
+
+            <button onclick="setFan(true)">Turn ON</button>
+            <button class="secondary" onclick="setFan(false)">
+                Turn OFF
+            </button>
+
+            <p class="small">Commands sent using TCP</p>
+        </div>
+
+        <div class="card">
+            <h3>Temperature Alert</h3>
+            <p class="small">Set the temperature warning limit.</p>
+
+            <input type="number" id="threshold" value="28"
+                   min="15" max="40" step="0.5">
+
+            <button onclick="saveThreshold()">Save</button>
+
+            <p id="alert" class="small">No active alert</p>
+        </div>
+
+    </div>
+
+    <div class="card">
+        <h3>Network Activity</h3>
+        <p class="small">
+            Real TCP commands and UDP sensor messages
+        </p>
+        <div class="log" id="logs">
+            Waiting for network activity...
+        </div>
+    </div>
+
+    <p id="message" class="small"></p>
+</main>
+
+<script>
+async function loadStatus() {
+    try {
+        const response = await fetch("/api/state");
+        if (!response.ok) throw new Error("Server error");
+
+        const data = await response.json();
+
+        document.getElementById("temperature").textContent =
+            data.temperature + "°C";
+
+        document.getElementById("humidity").textContent =
+            data.humidity + "%";
+
+        document.getElementById("fan").textContent =
+            data.fan ? "ON" : "OFF";
+
+        if (document.activeElement.id !== "threshold") {
+            document.getElementById("threshold").value =
+                data.threshold;
+        }
+
+        document.getElementById("status").textContent =
+            "● System Connected";
+
+        const alertText = document.getElementById("alert");
+
+        if (data.temperature > data.threshold) {
+            alertText.textContent = "⚠ High temperature alert!";
+            alertText.className = "alert";
+        } else {
+            alertText.textContent = "Temperature is normal";
+            alertText.className = "small";
+        }
+
+        const logBox = document.getElementById("logs");
+        logBox.replaceChildren();
+
+        for (const entry of data.logs || []) {
+            const item = document.createElement("div");
+            item.className = "log-item";
+            item.textContent = entry;
+            logBox.appendChild(item);
+        }
+
+        if (!data.logs || data.logs.length === 0) {
+            logBox.textContent = "Waiting for network activity...";
+        }
+
+    } catch (error) {
+        document.getElementById("status").textContent =
+            "● Server Disconnected";
+    }
+}
+
+async function sendCommand(endpoint, payload) {
+    try {
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Command failed");
+        }
+
+        document.getElementById("message").textContent =
+            result.message;
+
+        await loadStatus();
+
+    } catch (error) {
+        document.getElementById("message").textContent =
+            "Error: " + error.message;
+    }
+}
+
+function setFan(on) {
+    sendCommand("/api/fan", {on: on});
+}
+
+function saveThreshold() {
+    const value = Number(
+        document.getElementById("threshold").value
+    );
+
+    if (!Number.isFinite(value) || value < 15 || value > 40) {
+        alert("Choose a temperature between 15 and 40°C");
+        return;
+    }
+
+    sendCommand("/api/threshold", {threshold: value});
+}
+
+loadStatus();
+setInterval(loadStatus, 2000);
+</script>
+
+</body>
+</html>
